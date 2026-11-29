@@ -1,0 +1,86 @@
+{
+  "name": "simulite",
+  "version": "0.0.1",
+  "description": "Simulate web events with automatic multi-method fallbacks. Click, long press, hover, fill, check and more. Browser, jsdom, extension content scripts.",
+  "keywords": [
+    "simulate",
+    "events",
+    "click",
+    "automation",
+    "dom",
+    "testing",
+    "browser-extension",
+    "cdp",
+    "jsdom"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@types/node": "^26.6.10",
+    "happy-dom": "^21.0.4",
+    "jsdom": "^31.0.1",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./cdp": {
+      "import": {
+        "types": "./dist/cdp.d.ts",
+        "default": "./dist/cdp.js"
+      },
+      "require": {
+        "types": "./dist/cdp.d.cts",
+        "default": "./dist/cdp.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "cdp": [
+        "./dist/cdp.d.ts"
+      ]
+    }
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/YOUR_NAME/simulite.git"
+  },
+  "bugs": {
+    "url": "https://github.com/YOUR_NAME/simulite/issues"
+  },
+  "homepage": "https://github.com/YOUR_NAME/simulite#readme"
+}
