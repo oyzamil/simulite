@@ -77,10 +77,13 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/YOUR_NAME/simulite.git"
+    "url": "git+https://github.com/oyzamil/simulite.git"
   },
   "bugs": {
-    "url": "https://github.com/YOUR_NAME/simulite/issues"
+    "url": "https://github.com/oyzamil/simulite/issues"
   },
-  "homepage": "https://github.com/YOUR_NAME/simulite#readme"
+  "homepage": "https://github.com/oyzamil/simulite#readme",
+  "dependencies": {
+    "unrun": "^0.3.1"
+  }
 }
