@@ -82,3 +82,18 @@ export function ancestorsAndSelf(el: Element): Element[] {
   }
   return chain.reverse(); // root → el
 }
+
+/** Select all text in a text control or editable element. */
+export function selectAll(el: Element, win: Win): void {
+  if (isTextControl(el)) {
+    el.select?.();
+    return;
+  }
+  const sel = win.getSelection?.();
+  if (sel && el.ownerDocument.createRange) {
+    const r = el.ownerDocument.createRange();
+    r.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+}

@@ -21,6 +21,16 @@ export function createCdpAdapter(send: CdpSend): CdpAdapter {
     async insertText(text) {
       await send('Input.insertText', { text });
     },
+    async key(e) {
+      await send('Input.dispatchKeyEvent', {
+        type: e.type,
+        key: e.key,
+        code: e.code,
+        text: e.text,
+        windowsVirtualKeyCode: e.windowsVirtualKeyCode,
+        modifiers: e.modifiers ?? 0,
+      });
+    },
   };
 }
 
@@ -82,4 +92,4 @@ export function createBridgedAdapter(): CdpAdapter {
   return createCdpAdapter(createRuntimeSender());
 }
 
-export type { CdpAdapter, CdpMouseEvent } from '../types';
+export type { CdpAdapter, CdpKeyEvent, CdpMouseEvent } from '../types';

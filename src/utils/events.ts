@@ -1,5 +1,6 @@
 import type { Modifiers, Point, Win } from '../types';
 import { winOf } from './dom';
+import { keyInfo } from './keys';
 
 const NON_BUBBLING = new Set(['mouseenter', 'mouseleave', 'pointerenter', 'pointerleave', 'focus', 'blur']);
 
@@ -9,6 +10,7 @@ function ctorFor(win: Win, type: string): typeof Event {
   if (/^(click|dblclick|contextmenu|auxclick|mouse)/.test(type)) return w.MouseEvent ?? w.Event;
   if (/^touch/.test(type)) return w.TouchEvent ?? w.Event;
   if (/^key/.test(type)) return w.KeyboardEvent ?? w.Event;
+  if (type === 'paste' || type === 'copy' || type === 'cut') return w.ClipboardEvent ?? w.Event;
   if (/^(focus|blur)/.test(type)) return w.FocusEvent ?? w.Event;
   if (type === 'input' || type === 'beforeinput') return w.InputEvent ?? w.Event;
   if (type === 'wheel') return w.WheelEvent ?? w.Event;
@@ -87,16 +89,9 @@ export function touchInit(el: Element, p: Point, ended = false, mods?: Modifiers
   };
 }
 
-const KEYS: Record<string, { code: string; keyCode: number }> = {
-  Enter: { code: 'Enter', keyCode: 13 },
-  ' ': { code: 'Space', keyCode: 32 },
-  ContextMenu: { code: 'ContextMenu', keyCode: 93 },
-  Tab: { code: 'Tab', keyCode: 9 },
-};
-
 export function keyInit(key: string, mods?: Modifiers) {
-  const k = KEYS[key] ?? { code: key.length === 1 ? `Key${key.toUpperCase()}` : key, keyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0 };
-  return { key, code: k.code, keyCode: k.keyCode, which: k.keyCode, ...modifierInit(mods) };
+  const k = keyInfo(key);
+  return { key: k.key, code: k.code, keyCode: k.keyCode, which: k.keyCode, ...modifierInit(mods) };
 }
 
 export function focusEl(el: Element): void {

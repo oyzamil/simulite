@@ -3,7 +3,7 @@ import simulite, * as named from '../src';
 
 describe('exports', () => {
   it('default object has all actions', () => {
-    for (const k of ['click', 'dblclick', 'dbclick', 'rightclick', 'longpress', 'hover', 'unhover', 'fill', 'clear', 'focus', 'blur', 'check', 'uncheck', 'toggle', 'waitFor', 'retry', 'sleep', 'configure']) {
+    for (const k of ['click', 'dblclick', 'dbclick', 'rightclick', 'longpress', 'hover', 'unhover', 'fill', 'clear', 'focus', 'blur', 'press', 'paste', 'check', 'uncheck', 'toggle', 'waitFor', 'retry', 'sleep', 'configure']) {
       expect(typeof (simulite as any)[k]).toBe('function');
     }
   });

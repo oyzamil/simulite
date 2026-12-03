@@ -1,18 +1,41 @@
 import { isTarget } from '../core/args';
 import { runAction } from '../core/engine';
 import { sleep } from '../core/sleep';
-import type { ActionSpec, BaseOptions, SimuliteResult, Target, Win } from '../types';
+import type { ActionSpec, BaseOptions, Ctx, SimuliteResult, Target, Win } from '../types';
+import { dispatchPaste } from '../utils/clipboard';
+import { isEditable, isTextControl, selectAll } from '../utils/dom';
 import { fire, focusEl, keyInit } from '../utils/events';
-import { isEditable, isTextControl } from '../utils/dom';
 
-export type FillMethod = 'native-setter' | 'typing' | 'exec-command' | 'direct' | 'content-editable' | 'cdp';
+export type FillMethod =
+  | 'native-setter'
+  | 'typing'
+  | 'exec-command'
+  | 'beforeinput'
+  | 'paste'
+  | 'direct'
+  | 'content-editable'
+  | 'cdp';
+
 export interface FillOptions extends BaseOptions<FillMethod> {
   value?: string | number;
-  /** Ms between keystrokes for 'typing'. Default 0. */
-  delay?: number;
+  /** Ms between keystrokes for 'typing'. A number, or `[min, max]` for a random pause per key. Default 0. */
+  delay?: number | [number, number];
+  /**
+   * Rich editors: what a newline in `value` becomes.
+   * 'break' = line break (Shift+Enter). 'paragraph' = new paragraph (Enter). Default 'break'.
+   */
+  newline?: 'break' | 'paragraph';
 }
 
 const val = (o: FillOptions) => String(o.value ?? '');
+const strip = (s: string) => s.replace(/[\s\u200b]+/g, '');
+
+const pause = (o: FillOptions) => {
+  const d = o.delay;
+  if (!d) return Promise.resolve();
+  const ms = typeof d === 'number' ? d : d[0] + Math.floor(Math.random() * (Math.max(d[0], d[1]) - d[0] + 1));
+  return ms > 0 ? sleep(ms, o.signal) : Promise.resolve();
+};
 
 /** Bypass framework value trackers (React etc.) by calling the prototype setter. */
 function setNativeValue(el: HTMLInputElement | HTMLTextAreaElement, value: string, win: Win): void {
@@ -31,25 +54,89 @@ function readValue(el: Element): string {
   return el.textContent ?? '';
 }
 
-function selectAll(el: Element, win: Win): void {
-  if (isTextControl(el)) {
-    el.select?.();
+const textOrEditable = (el: Element) => isTextControl(el) || isEditable(el);
+const wants = (o: FillOptions, m: FillMethod) => (Array.isArray(o.method) ? o.method : o.method ? [o.method] : []).includes(m);
+
+/** Per-character typing into a plain input / textarea. */
+async function typeIntoControl(ctx: Ctx<FillOptions>): Promise<void> {
+  const { el, opts, win } = ctx;
+  const input = el as HTMLInputElement;
+  const v = val(opts);
+  focusEl(el);
+  if (input.value !== '') {
+    setNativeValue(input, '', win);
+    inputEvent(el, 'input', 'deleteContentBackward', null);
+  }
+  for (const ch of v) {
+    const k = keyInit(ch, opts.modifiers);
+    fire(el, 'keydown', k);
+    fire(el, 'keypress', k);
+    const max = input.maxLength;
+    if (inputEvent(el, 'beforeinput', 'insertText', ch) && !(max >= 0 && input.value.length >= max)) {
+      setNativeValue(input, input.value + ch, win);
+      inputEvent(el, 'input', 'insertText', ch);
+    }
+    fire(el, 'keyup', k);
+    await pause(opts);
+  }
+  fire(el, 'change');
+}
+
+/**
+ * Rich-text editors (WhatsApp, Slack, Notion-like) own their DOM. Raw edits are ignored or overwritten.
+ * Two ways in that they do accept:
+ * - 'exec': `document.execCommand`. The browser fires real beforeinput/input; the editor handles them.
+ * - 'beforeinput': dispatch the `beforeinput` event ourselves. Editors like Lexical handle it and
+ *   preventDefault. If nobody handles it nothing changed, so we throw and the cascade moves on.
+ * Newlines go through line break / paragraph, not through the text.
+ */
+async function richInsert(ctx: Ctx<FillOptions>, value: string, mode: 'exec' | 'beforeinput', perChar: boolean): Promise<void> {
+  const { el, doc, win, opts } = ctx;
+  const exec = (cmd: string, v?: string): boolean => typeof doc.execCommand === 'function' && doc.execCommand(cmd, false, v);
+  const hasText = () => strip(el.textContent ?? '') !== '';
+  const lineKind = opts.newline === 'paragraph' ? 'insertParagraph' : 'insertLineBreak';
+
+  focusEl(el);
+  selectAll(el, win);
+  if (value === '') {
+    if (mode === 'exec') exec('delete');
+    else fire(el, 'beforeinput', { inputType: 'deleteContentBackward', data: null });
     return;
   }
-  const sel = win.getSelection?.();
-  if (sel && el.ownerDocument.createRange) {
-    const r = el.ownerDocument.createRange();
-    r.selectNodeContents(el);
-    sel.removeAllRanges();
-    sel.addRange(r);
+  if (mode === 'beforeinput' && hasText()) fire(el, 'beforeinput', { inputType: 'deleteContentBackward', data: null });
+
+  const insert = (t: string) => (mode === 'exec' ? exec('insertText', t) : !fire(el, 'beforeinput', { inputType: 'insertText', data: t }));
+  const newline = () => (mode === 'exec' ? exec(lineKind) : !fire(el, 'beforeinput', { inputType: lineKind, data: null }));
+  const refused = mode === 'exec' ? 'execCommand refused' : 'editor ignored beforeinput';
+
+  const lines = value.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) {
+      if (perChar) fire(el, 'keydown', keyInit('Enter', { shift: opts.newline !== 'paragraph' }));
+      if (!newline()) throw new Error(refused);
+      if (perChar) {
+        fire(el, 'keyup', keyInit('Enter', { shift: opts.newline !== 'paragraph' }));
+        await pause(opts);
+      }
+    }
+    const line = lines[i]!;
+    const chunks = perChar ? [...line] : line ? [line] : [];
+    for (const chunk of chunks) {
+      if (perChar) {
+        const k = keyInit(chunk, opts.modifiers);
+        if (!fire(el, 'keydown', k)) continue; // key cancelled, like a real page would
+        if (!insert(chunk)) throw new Error(refused);
+        fire(el, 'keyup', k);
+        await pause(opts);
+      } else if (!insert(chunk)) throw new Error(refused);
+    }
   }
 }
 
-const textOrEditable = (el: Element) => isTextControl(el) || isEditable(el);
-
 export const fillSpec: ActionSpec<FillOptions> = {
   name: 'fill',
-  defaultVerify: (el, o) => readValue(el) === val(o),
+  // Rich editors may split text into paragraphs, so whitespace is ignored there. Inputs compare exactly.
+  defaultVerify: (el, o) => (isEditable(el) ? strip(readValue(el)) === strip(val(o)) : readValue(el) === val(o)),
   methods: [
     {
       name: 'native-setter',
@@ -63,42 +150,42 @@ export const fillSpec: ActionSpec<FillOptions> = {
       },
     },
     {
+      // Inputs: always available. Rich editors: only when asked for or when `delay` is set, because it is slow.
       name: 'typing',
-      supports: isTextControl,
-      run: async ({ el, opts, win }) => {
-        const input = el as HTMLInputElement;
-        const v = val(opts);
-        focusEl(el);
-        if (input.value !== '') {
-          setNativeValue(input, '', win);
-          inputEvent(el, 'input', 'deleteContentBackward', null);
-        }
-        for (const ch of v) {
-          const k = keyInit(ch, opts.modifiers);
-          fire(el, 'keydown', k);
-          fire(el, 'keypress', k);
-          const max = input.maxLength;
-          if (inputEvent(el, 'beforeinput', 'insertText', ch) && !(max >= 0 && input.value.length >= max)) {
-            setNativeValue(input, input.value + ch, win);
-            inputEvent(el, 'input', 'insertText', ch);
-          }
-          fire(el, 'keyup', k);
-          if (opts.delay) await sleep(opts.delay, opts.signal);
-        }
-        fire(el, 'change');
-      },
+      supports: (el, o) => isTextControl(el) || (isEditable(el) && (o.delay !== undefined || wants(o, 'typing'))),
+      run: (ctx) =>
+        isTextControl(ctx.el)
+          ? typeIntoControl(ctx)
+          : richInsert(ctx, val(ctx.opts), typeof ctx.doc.execCommand === 'function' ? 'exec' : 'beforeinput', true),
     },
     {
       name: 'exec-command',
       supports: textOrEditable,
-      run: ({ el, opts, doc, win }) => {
+      run: async (ctx) => {
+        const { el, opts, doc, win } = ctx;
+        if (isEditable(el) && !isTextControl(el)) return richInsert(ctx, val(opts), 'exec', false);
         const v = val(opts);
         focusEl(el);
         selectAll(el, win);
-        const exec = (doc as Document).execCommand;
-        if (typeof exec !== 'function') throw new Error('execCommand unavailable');
+        if (typeof doc.execCommand !== 'function') throw new Error('execCommand unavailable');
         const ok = v === '' ? doc.execCommand('delete') : doc.execCommand('insertText', false, v);
         if (!ok) throw new Error('execCommand refused');
+      },
+    },
+    {
+      name: 'beforeinput',
+      supports: isEditable,
+      run: (ctx) => richInsert(ctx, val(ctx.opts), 'beforeinput', false),
+    },
+    {
+      name: 'paste',
+      supports: isEditable,
+      run: ({ el, opts, win }) => {
+        const v = val(opts);
+        if (v === '') throw new Error('nothing to paste');
+        focusEl(el);
+        selectAll(el, win);
+        if (!dispatchPaste(el, { text: v })) throw new Error('nothing handled the paste event');
       },
     },
     {

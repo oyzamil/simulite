@@ -5,6 +5,8 @@ import { clear, fill } from './actions/fill';
 import { blur, focus } from './actions/focus';
 import { hover, unhover } from './actions/hover';
 import { longpress } from './actions/longpress';
+import { paste } from './actions/paste';
+import { press } from './actions/press';
 import { rightclick } from './actions/rightclick';
 import { configure, resetConfig } from './core/config';
 import { SimuliteError } from './errors';
@@ -22,6 +24,8 @@ export {
   focus,
   hover,
   longpress,
+  paste,
+  press,
   resetConfig,
   retry,
   rightclick,
@@ -40,6 +44,9 @@ export type { FillMethod, FillOptions } from './actions/fill';
 export type { BlurMethod, BlurOptions, FocusMethod, FocusOptions } from './actions/focus';
 export type { HoverMethod, HoverOptions, UnhoverMethod, UnhoverOptions } from './actions/hover';
 export type { LongpressMethod, LongpressOptions } from './actions/longpress';
+export type { PasteMethod, PasteOptions } from './actions/paste';
+export type { PressMethod, PressOptions } from './actions/press';
+export type { ClipboardData } from './utils/clipboard';
 export type { RightclickMethod, RightclickOptions } from './actions/rightclick';
 export type { RetryOptions, WaitOptions } from './wait';
 export type {
@@ -47,6 +54,7 @@ export type {
   Attempt,
   BaseOptions,
   CdpAdapter,
+  CdpKeyEvent,
   CdpMouseEvent,
   Ctx,
   MethodDef,
@@ -62,6 +70,8 @@ const simulite = {
   dbclick: dblclick,
   rightclick,
   longpress,
+  press,
+  paste,
   hover,
   unhover,
   fill,

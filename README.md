@@ -46,7 +46,9 @@ Order = cascade order. Pass `method` (name or array) to move names to the front.
 | `rightclick` | `sequence` `event` `keyboard` `cdp` |
 | `longpress` | `pointer` `mouse` `touch` `cdp`  (`duration`, default 500) |
 | `hover` / `unhover` | `pointer` `mouse` `event` `cdp`  (`duration` dwell) |
-| `fill` / `clear` | `native-setter` `typing` `exec-command` `direct` `content-editable` `cdp`  (`delay`) |
+| `fill` / `clear` | `native-setter` `typing` `exec-command` `beforeinput` `paste` `direct` `content-editable` `cdp`  (`delay`, `newline`) |
+| `press` | `event` `cdp`  (`key`, `duration`, `focus`) |
+| `paste` | `event` `insert` `cdp`  (`text`, `html`, `files`, `replace`) |
 | `focus` | `native` `pointer` `event` `tab` `cdp`  (`select`, `caret`, `preventScroll`) |
 | `blur` | `native` `event` `tab` |
 | `check` / `uncheck` / `toggle` | `click` `pointer` `label` `keyboard` `property` `cdp` |
@@ -54,6 +56,30 @@ Order = cascade order. Pass `method` (name or array) to move names to the front.
 Also: `waitFor(selector | fn)`, `retry(fn)`, `sleep(ms)`, `configure(defaults)`.
 
 `fill`, `check`/`uncheck`, `focus` and `blur` verify the result by default, so the cascade really kicks in (React-controlled inputs, swallowed clicks, ARIA checkboxes).
+
+## Rich-text editors (WhatsApp, Slack, Notion-like)
+
+Editors built on Lexical, ProseMirror or Draft own their DOM. Setting `textContent` or `value` is ignored or overwritten, and a newline in the text breaks them. simulite goes in through the doors they do accept:
+
+```ts
+import { fill, paste, press } from 'simulite';
+
+await fill(box, 'line one\nline two');                       // cascade: exec-command → beforeinput → paste → …
+await fill(box, text, { delay: [40, 140] });                 // type like a person, random pause per key
+await fill(box, text, { method: 'paste', strict: true });    // multi-line in one go
+await fill(box, text, { newline: 'paragraph' });             // Enter instead of Shift+Enter between lines
+await paste(box, { files: [file] });                         // image / document into chat apps
+await press(box, 'Enter');                                   // chat box that sends on Enter
+await press(box, 'Ctrl+Shift+K');
+```
+
+- `exec-command`: `document.execCommand`. The browser fires real `beforeinput`/`input`, the editor handles them. Newlines go through `insertLineBreak` / `insertParagraph`.
+- `beforeinput`: dispatches the event itself. Editors like Lexical handle it. If nobody handles it nothing changed, the method fails, the cascade moves on.
+- `paste`: dispatches a `paste` event with the text (and `html`, `files`). Works where the editor reads `clipboardData`.
+- `typing` on editors: char by char with `keydown`/`keyup`. Slow, so it only runs when you pass `delay` or ask for it by name.
+- `content-editable` (raw `textContent`) stays last. It breaks framework state.
+- Default verify for editors ignores whitespace, because editors split text into paragraphs. Inputs compare exactly.
+- `press` events are untrusted. They do not type or submit by themselves. For real key input use method `cdp` (adapter from `simulite/cdp` has `key()`).
 
 ## Options (all actions)
 

@@ -23,10 +23,23 @@ export interface CdpMouseEvent {
   modifiers?: number;
 }
 
+/** Minimal Chrome DevTools Protocol key event (Input.dispatchKeyEvent). */
+export interface CdpKeyEvent {
+  type: 'keyDown' | 'keyUp';
+  key: string;
+  code?: string;
+  /** Character the key types. Set for printable keys and Enter ("\r"). */
+  text?: string;
+  windowsVirtualKeyCode?: number;
+  modifiers?: number;
+}
+
 /** Trusted-event backend. See `simulite/cdp`. */
 export interface CdpAdapter {
   mouse(event: CdpMouseEvent): Promise<void>;
   insertText(text: string): Promise<void>;
+  /** Needed by `press` with method 'cdp'. */
+  key?(event: CdpKeyEvent): Promise<void>;
 }
 
 export interface BaseOptions<M extends string = string> {

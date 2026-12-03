@@ -14,6 +14,16 @@ describe('createCdpAdapter', () => {
   });
 });
 
+describe('createCdpAdapter key', () => {
+  it('maps key events to Input.dispatchKeyEvent', async () => {
+    const send = vi.fn().mockResolvedValue({});
+    await createCdpAdapter(send).key!({ type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
+    expect(send).toHaveBeenCalledWith('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13, modifiers: 0,
+    });
+  });
+});
+
 describe('chrome bridge', () => {
   let listeners: Function[];
   let chromeMock: any;
